@@ -1,0 +1,52 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# systemd unit: Agency Bot (gunicorn + uvicorn workers)
+# Файл: /etc/systemd/system/agency_bot.service
+#
+# Після копіювання:
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable agency_bot
+#   sudo systemctl start  agency_bot
+# ──────────────────────────────────────────────────────────────────────────────
+
+[Unit]
+Description=Agency Bot – Multi-platform chatbot (FastAPI/uvicorn)
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=notify
+
+# ── Шляхи – змінити якщо встановлено інакше ──────────────────────────────────
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/agency_bot
+EnvironmentFile=/var/www/agency_bot/.env
+
+# gunicorn з uvicorn workers (рекомендовано для production)
+# workers = (2 * CPU_cores) + 1
+ExecStart=/var/www/agency_bot/venv/bin/gunicorn \
+    app.main:app \
+    --worker-class uvicorn.workers.UvicornWorker \
+    --workers 3 \
+    --bind 127.0.0.1:8000 \
+    --timeout 120 \
+    --keep-alive 5 \
+    --log-level info \
+    --access-logfile /var/log/agency_bot/access.log \
+    --error-logfile  /var/log/agency_bot/error.log
+
+ExecReload=/bin/kill -s HUP $MAINPID
+
+# ── Перезапуск при збоях ──────────────────────────────────────────────────────
+Restart=on-failure
+RestartSec=5s
+StartLimitInterval=60s
+StartLimitBurst=3
+
+# ── Безпека ───────────────────────────────────────────────────────────────────
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
